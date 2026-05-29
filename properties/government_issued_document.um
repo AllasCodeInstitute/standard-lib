@@ -1,0 +1,1049 @@
+// government_issued_document.um
+// AllasCode Standard-Lib Candidate
+// Domain: identity.government.documents
+// Purpose: semantic properties for government-issued documents with validation behavior
+// Version: 0.1.0
+
+module StandardLib.Identity.GovernmentIssuedDocument
+
+metadata {
+  canonical_label: "standard.identity.government_issued_document"
+  semantic_domain: "identity"
+  artifact_kind: "semantic_property_bundle"
+  stability: "draft"
+  version: "0.1.0"
+  owner: "AllasCode Institute"
+  projection_targets: ["hs", "pl", "zig", "ts"]
+}
+
+// -----------------------------------------------------------------------------
+// Primitive semantic types
+// -----------------------------------------------------------------------------
+
+type RawDocumentInput = Unknown
+
+type NonEmptyText = String where {
+  constraints: [not_null, not_empty_after_trim]
+  refutes: [empty_value, null_value]
+}
+
+type DigitsOnly = String where {
+  constraints: [only_digits, not_empty_after_trim]
+  refutes: [contains_non_digit, empty_value]
+}
+
+type UppercaseAlnum = String where {
+  constraints: [uppercase, only_alnum, not_empty_after_trim]
+  refutes: [contains_invalid_character, empty_value]
+}
+
+type ISO3166Alpha2 = String where {
+  constraints: [uppercase, exact_length(2), only_letters]
+  refutes: [invalid_country_code]
+}
+
+type LocalDate = String where {
+  constraints: [iso_date_yyyy_mm_dd]
+  refutes: [invalid_date_format]
+}
+
+type Optional<T> = T | Null
+
+type DocumentValidationMode = Enum {
+  values: [
+    "syntactic_only",
+    "semantic_local",
+    "issuer_online_verification_required"
+  ]
+}
+
+// -----------------------------------------------------------------------------
+// Government document kind
+// -----------------------------------------------------------------------------
+
+type GovernmentDocumentKind = Enum {
+  canonical_label: "government.document.kind"
+  values: [
+    "CPF",
+    "CNPJ",
+    "RG",
+    "CNH",
+    "PASSPORT",
+    "VOTER_REGISTRATION",
+    "BIRTH_CERTIFICATE",
+    "MARRIAGE_CERTIFICATE",
+    "DEATH_CERTIFICATE",
+    "RESIDENCE_PERMIT",
+    "GOVERNMENT_EMPLOYEE_ID",
+    "OTHER_GOVERNMENT_DOCUMENT"
+  ]
+  refutes: [unsupported_document_kind]
+}
+
+// -----------------------------------------------------------------------------
+// Atomic properties
+// -----------------------------------------------------------------------------
+
+property IssuingCountryCode: ISO3166Alpha2 {
+  canonical_label: "government.document.issuing_country_code"
+  primitive: String
+  pii: false
+  normalize: NormalizeUppercaseTrim
+  validate: ValidateIssuingCountryCode
+  refutations: [
+    null_value,
+    empty_value,
+    invalid_country_code,
+    contains_non_letter,
+    invalid_length
+  ]
+}
+
+property IssuingAuthorityName: NonEmptyText {
+  canonical_label: "government.document.issuing_authority_name"
+  primitive: String
+  pii: false
+  normalize: NormalizeAuthorityName
+  validate: ValidateIssuingAuthorityName
+  refutations: [
+    null_value,
+    empty_value,
+    authority_name_too_short,
+    authority_name_too_long
+  ]
+}
+
+property GovernmentDocumentNumberRaw: NonEmptyText {
+  canonical_label: "government.document.number.raw"
+  primitive: String
+  pii: true
+  privacy_policy: never_log_raw_value
+  normalize: NormalizeDocumentNumberByKind
+  validate: ValidateGovernmentDocumentNumberRaw
+  refutations: [
+    null_value,
+    empty_value,
+    document_number_too_short,
+    document_number_too_long,
+    contains_control_character
+  ]
+}
+
+property GovernmentDocumentNumberNormalized: UppercaseAlnum {
+  canonical_label: "government.document.number.normalized"
+  primitive: String
+  pii: true
+  privacy_policy: log_only_hash_or_last4
+  normalize: NormalizeDocumentNumberByKind
+  validate: ValidateGovernmentDocumentNumberNormalized
+  refutations: [
+    empty_value,
+    contains_invalid_character,
+    invalid_document_number_shape,
+    unsupported_document_kind
+  ]
+}
+
+property GovernmentDocumentSeries: Optional<UppercaseAlnum> {
+  canonical_label: "government.document.series"
+  primitive: String | Null
+  pii: true
+  normalize: NormalizeOptionalUppercaseAlnum
+  validate: ValidateOptionalGovernmentDocumentSeries
+  refutations: [
+    contains_invalid_character,
+    document_series_too_long
+  ]
+}
+
+property GovernmentDocumentCheckDigit: Optional<DigitsOnly> {
+  canonical_label: "government.document.check_digit"
+  primitive: String | Null
+  pii: true
+  normalize: NormalizeOptionalDigitsOnly
+  validate: ValidateOptionalGovernmentDocumentCheckDigit
+  refutations: [
+    contains_non_digit,
+    invalid_check_digit_length
+  ]
+}
+
+property GovernmentDocumentIssueDate: Optional<LocalDate> {
+  canonical_label: "government.document.issue_date"
+  primitive: String | Null
+  pii: false
+  normalize: NormalizeOptionalISODate
+  validate: ValidateOptionalIssueDate
+  refutations: [
+    invalid_date_format,
+    issue_date_in_future
+  ]
+}
+
+property GovernmentDocumentExpirationDate: Optional<LocalDate> {
+  canonical_label: "government.document.expiration_date"
+  primitive: String | Null
+  pii: false
+  normalize: NormalizeOptionalISODate
+  validate: ValidateOptionalExpirationDate
+  refutations: [
+    invalid_date_format,
+    expiration_before_issue_date,
+    document_expired_when_freshness_required
+  ]
+}
+
+property GovernmentDocumentHolderLegalName: NonEmptyText {
+  canonical_label: "government.document.holder.legal_name"
+  primitive: String
+  pii: true
+  privacy_policy: never_log_raw_value
+  normalize: NormalizeHumanLegalName
+  validate: ValidateGovernmentDocumentHolderLegalName
+  refutations: [
+    null_value,
+    empty_value,
+    holder_name_too_short,
+    holder_name_too_long,
+    holder_name_contains_invalid_character
+  ]
+}
+
+property GovernmentDocumentHolderBirthDate: Optional<LocalDate> {
+  canonical_label: "government.document.holder.birth_date"
+  primitive: String | Null
+  pii: true
+  privacy_policy: never_log_raw_value
+  normalize: NormalizeOptionalISODate
+  validate: ValidateOptionalHolderBirthDate
+  refutations: [
+    invalid_date_format,
+    birth_date_in_future,
+    holder_age_not_compatible_with_document_kind
+  ]
+}
+
+property GovernmentDocumentHolderCPF: Optional<DigitsOnly> {
+  canonical_label: "government.document.holder.cpf"
+  primitive: String | Null
+  pii: true
+  privacy_policy: log_only_hash_or_last4
+  normalize: NormalizeDigitsOnly
+  validate: ValidateOptionalHolderCPF
+  refutations: [
+    contains_non_digit,
+    invalid_cpf_length,
+    repeated_cpf_digits,
+    invalid_cpf_checksum
+  ]
+}
+
+property GovernmentDocumentMRZ: Optional<UppercaseAlnum> {
+  canonical_label: "government.document.machine_readable_zone"
+  primitive: String | Null
+  pii: true
+  privacy_policy: never_log_raw_value
+  normalize: NormalizeMRZ
+  validate: ValidateOptionalMRZ
+  refutations: [
+    contains_invalid_character,
+    invalid_mrz_length,
+    invalid_mrz_check_digit
+  ]
+}
+
+property GovernmentDocumentDigitalSignatureHash: Optional<UppercaseAlnum> {
+  canonical_label: "government.document.digital_signature_hash"
+  primitive: String | Null
+  pii: false
+  normalize: NormalizeOptionalUppercaseAlnum
+  validate: ValidateOptionalDigitalSignatureHash
+  refutations: [
+    invalid_hash_shape,
+    unsupported_signature_algorithm
+  ]
+}
+
+// -----------------------------------------------------------------------------
+// Composed semantic entity
+// -----------------------------------------------------------------------------
+
+entity GovernmentIssuedDocument {
+  canonical_label: "government.issued_document"
+  semantic_identity: BehaviorBoundSemanticIdentity
+  pii: true
+
+  properties {
+    kind: GovernmentDocumentKind
+    issuing_country_code: IssuingCountryCode
+    issuing_authority_name: IssuingAuthorityName
+    number_raw: GovernmentDocumentNumberRaw
+    number_normalized: GovernmentDocumentNumberNormalized
+    series: GovernmentDocumentSeries
+    check_digit: GovernmentDocumentCheckDigit
+    issue_date: GovernmentDocumentIssueDate
+    expiration_date: GovernmentDocumentExpirationDate
+    holder_legal_name: GovernmentDocumentHolderLegalName
+    holder_birth_date: GovernmentDocumentHolderBirthDate
+    holder_cpf: GovernmentDocumentHolderCPF
+    machine_readable_zone: GovernmentDocumentMRZ
+    digital_signature_hash: GovernmentDocumentDigitalSignatureHash
+    validation_mode: DocumentValidationMode
+  }
+
+  invariants {
+    raw_document_value_must_never_be_logged
+    normalized_number_must_be_derived_from_raw_number
+    document_kind_must_define_validation_profile
+    issue_date_must_not_be_after_expiration_date_when_both_exist
+    issuer_online_verification_must_not_be_faked_by_local_validation
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Refutations
+// -----------------------------------------------------------------------------
+
+refutation null_value {
+  severity: error
+  message: "value is null but semantic property requires a value"
+}
+
+refutation empty_value {
+  severity: error
+  message: "value is empty after normalization"
+}
+
+refutation unsupported_document_kind {
+  severity: error
+  message: "document kind is not supported by this validation bundle"
+}
+
+refutation invalid_country_code {
+  severity: error
+  message: "issuing country code must be ISO-3166 alpha-2"
+}
+
+refutation contains_invalid_character {
+  severity: error
+  message: "value contains characters that are not allowed for this semantic property"
+}
+
+refutation contains_control_character {
+  severity: error
+  message: "document number contains a control character"
+}
+
+refutation invalid_document_number_shape {
+  severity: error
+  message: "document number does not match the structural pattern required by its document kind"
+}
+
+refutation invalid_cpf_length {
+  severity: error
+  message: "CPF must contain exactly 11 digits"
+}
+
+refutation repeated_cpf_digits {
+  severity: error
+  message: "CPF cannot be composed of the same digit repeated 11 times"
+}
+
+refutation invalid_cpf_checksum {
+  severity: error
+  message: "CPF checksum digits are invalid"
+}
+
+refutation invalid_cnpj_length {
+  severity: error
+  message: "CNPJ must contain exactly 14 digits"
+}
+
+refutation repeated_cnpj_digits {
+  severity: error
+  message: "CNPJ cannot be composed of the same digit repeated 14 times"
+}
+
+refutation invalid_cnpj_checksum {
+  severity: error
+  message: "CNPJ checksum digits are invalid"
+}
+
+refutation invalid_date_format {
+  severity: error
+  message: "date must use YYYY-MM-DD format"
+}
+
+refutation issue_date_in_future {
+  severity: error
+  message: "issue date cannot be in the future"
+}
+
+refutation expiration_before_issue_date {
+  severity: error
+  message: "expiration date cannot be earlier than issue date"
+}
+
+refutation document_expired_when_freshness_required {
+  severity: error
+  message: "document is expired and the validation context requires a fresh document"
+}
+
+refutation issuer_online_verification_required {
+  severity: warning
+  message: "local validation only proves structural validity; issuer verification is required for authenticity"
+}
+
+refutation holder_name_contains_invalid_character {
+  severity: error
+  message: "holder legal name contains characters outside the accepted legal-name alphabet"
+}
+
+refutation invalid_mrz_check_digit {
+  severity: error
+  message: "machine readable zone check digit is invalid"
+}
+
+// -----------------------------------------------------------------------------
+// Normalization behaviors
+// -----------------------------------------------------------------------------
+
+behavior NormalizeUppercaseTrim {
+  canonical_signature: "text.normalize.uppercase_trim.v1"
+  input: RawDocumentInput
+  output: UppercaseAlnum | Refutation[]
+
+  steps {
+    text := as_string(input)
+    trimmed := trim(text)
+    normalized := uppercase(trimmed)
+  }
+
+  guarantees {
+    normalized_is_uppercase
+    normalized_has_no_outer_spaces
+  }
+}
+
+behavior NormalizeDigitsOnly {
+  canonical_signature: "text.normalize.digits_only.v1"
+  input: RawDocumentInput
+  output: DigitsOnly | Refutation[]
+
+  steps {
+    text := as_string(input)
+    digits := remove_all_non_digits(text)
+  }
+
+  refute_when {
+    digits == "" -> empty_value
+  }
+
+  guarantees {
+    output_contains_only_digits
+  }
+}
+
+behavior NormalizeDocumentNumberByKind {
+  canonical_signature: "government.document.number.normalize_by_kind.v1"
+  input: { kind: GovernmentDocumentKind, value: RawDocumentInput }
+  output: GovernmentDocumentNumberNormalized | Refutation[]
+
+  steps {
+    raw_text := as_string(value)
+    trimmed := trim(raw_text)
+    without_control_chars := reject_control_chars(trimmed)
+
+    normalized := match kind {
+      "CPF"  -> remove_all_non_digits(without_control_chars)
+      "CNPJ" -> remove_all_non_digits(without_control_chars)
+      "CNH"  -> remove_all_non_digits(without_control_chars)
+      "VOTER_REGISTRATION" -> remove_all_non_digits(without_control_chars)
+      "RG" -> uppercase(remove_spaces_and_punctuation(without_control_chars))
+      "PASSPORT" -> uppercase(remove_spaces_and_punctuation(without_control_chars))
+      "BIRTH_CERTIFICATE" -> uppercase(remove_outer_spaces(without_control_chars))
+      "MARRIAGE_CERTIFICATE" -> uppercase(remove_outer_spaces(without_control_chars))
+      "DEATH_CERTIFICATE" -> uppercase(remove_outer_spaces(without_control_chars))
+      "RESIDENCE_PERMIT" -> uppercase(remove_spaces_and_punctuation(without_control_chars))
+      "GOVERNMENT_EMPLOYEE_ID" -> uppercase(remove_spaces_and_punctuation(without_control_chars))
+      "OTHER_GOVERNMENT_DOCUMENT" -> uppercase(remove_outer_spaces(without_control_chars))
+    }
+  }
+
+  refute_when {
+    kind not_in GovernmentDocumentKind.values -> unsupported_document_kind
+    raw_text == null -> null_value
+    trim(raw_text) == "" -> empty_value
+    has_control_character(raw_text) -> contains_control_character
+    normalized == "" -> empty_value
+  }
+
+  guarantees {
+    output_is_canonical_for_document_kind
+  }
+}
+
+behavior NormalizeAuthorityName {
+  canonical_signature: "government.document.issuing_authority.normalize.v1"
+  input: RawDocumentInput
+  output: IssuingAuthorityName | Refutation[]
+
+  steps {
+    normalized := collapse_spaces(uppercase(trim(as_string(input))))
+  }
+
+  refute_when {
+    normalized == "" -> empty_value
+    length(normalized) < 2 -> authority_name_too_short
+    length(normalized) > 160 -> authority_name_too_long
+  }
+}
+
+behavior NormalizeHumanLegalName {
+  canonical_signature: "person.legal_name.normalize.v1"
+  input: RawDocumentInput
+  output: GovernmentDocumentHolderLegalName | Refutation[]
+
+  steps {
+    normalized := collapse_spaces(trim(as_string(input)))
+  }
+
+  refute_when {
+    normalized == "" -> empty_value
+    length(normalized) < 2 -> holder_name_too_short
+    length(normalized) > 160 -> holder_name_too_long
+    not matches(normalized, "^[\\p{L} .'-]+$") -> holder_name_contains_invalid_character
+  }
+}
+
+behavior NormalizeOptionalISODate {
+  canonical_signature: "date.optional_iso_yyyy_mm_dd.normalize.v1"
+  input: RawDocumentInput
+  output: Optional<LocalDate> | Refutation[]
+
+  steps {
+    when input == null or trim(as_string(input)) == "" return null
+    normalized := trim(as_string(input))
+  }
+
+  refute_when {
+    normalized != null and not matches(normalized, "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") -> invalid_date_format
+  }
+}
+
+behavior NormalizeOptionalUppercaseAlnum {
+  canonical_signature: "text.optional_uppercase_alnum.normalize.v1"
+  input: RawDocumentInput
+  output: Optional<UppercaseAlnum> | Refutation[]
+
+  steps {
+    when input == null or trim(as_string(input)) == "" return null
+    normalized := uppercase(remove_spaces_and_punctuation(as_string(input)))
+  }
+
+  refute_when {
+    normalized != null and not matches(normalized, "^[A-Z0-9]+$") -> contains_invalid_character
+  }
+}
+
+behavior NormalizeOptionalDigitsOnly {
+  canonical_signature: "text.optional_digits_only.normalize.v1"
+  input: RawDocumentInput
+  output: Optional<DigitsOnly> | Refutation[]
+
+  steps {
+    when input == null or trim(as_string(input)) == "" return null
+    normalized := remove_all_non_digits(as_string(input))
+  }
+
+  refute_when {
+    normalized != null and normalized == "" -> empty_value
+    normalized != null and not matches(normalized, "^[0-9]+$") -> contains_non_digit
+  }
+}
+
+behavior NormalizeMRZ {
+  canonical_signature: "government.document.mrz.normalize.v1"
+  input: RawDocumentInput
+  output: Optional<GovernmentDocumentMRZ> | Refutation[]
+
+  steps {
+    when input == null or trim(as_string(input)) == "" return null
+    normalized := uppercase(remove_line_breaks(trim(as_string(input))))
+  }
+
+  refute_when {
+    normalized != null and not matches(normalized, "^[A-Z0-9<]+$") -> contains_invalid_character
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Validation behaviors: atomic properties
+// -----------------------------------------------------------------------------
+
+behavior ValidateIssuingCountryCode {
+  canonical_signature: "government.document.issuing_country.validate.v1"
+  input: IssuingCountryCode
+  output: IssuingCountryCodeEvidence | Refutation[]
+
+  refute_when {
+    input == null -> null_value
+    trim(input) == "" -> empty_value
+    not matches(input, "^[A-Z]{2}$") -> invalid_country_code
+  }
+
+  evidence {
+    kind: "IssuingCountryCodeEvidence"
+    proves: [is_alpha2_country_code_shape]
+  }
+}
+
+behavior ValidateIssuingAuthorityName {
+  canonical_signature: "government.document.issuing_authority.validate.v1"
+  input: IssuingAuthorityName
+  output: IssuingAuthorityNameEvidence | Refutation[]
+
+  refute_when {
+    input == null -> null_value
+    trim(input) == "" -> empty_value
+    length(input) < 2 -> authority_name_too_short
+    length(input) > 160 -> authority_name_too_long
+  }
+}
+
+behavior ValidateGovernmentDocumentNumberRaw {
+  canonical_signature: "government.document.number.raw.validate.v1"
+  input: GovernmentDocumentNumberRaw
+  output: RawDocumentNumberEvidence | Refutation[]
+
+  refute_when {
+    input == null -> null_value
+    trim(input) == "" -> empty_value
+    has_control_character(input) -> contains_control_character
+    length(trim(input)) < 2 -> document_number_too_short
+    length(trim(input)) > 128 -> document_number_too_long
+  }
+}
+
+behavior ValidateGovernmentDocumentNumberNormalized {
+  canonical_signature: "government.document.number.normalized.validate.v1"
+  input: { kind: GovernmentDocumentKind, number: GovernmentDocumentNumberNormalized }
+  output: NormalizedDocumentNumberEvidence | Refutation[]
+
+  refute_when {
+    kind not_in GovernmentDocumentKind.values -> unsupported_document_kind
+    number == null -> null_value
+    number == "" -> empty_value
+    not matches(number, "^[A-Z0-9]+$") -> contains_invalid_character
+
+    kind == "CPF" and length(number) != 11 -> invalid_cpf_length
+    kind == "CPF" and repeated_digit_sequence(number, 11) -> repeated_cpf_digits
+    kind == "CPF" and not validate_cpf_checksum(number) -> invalid_cpf_checksum
+
+    kind == "CNPJ" and length(number) != 14 -> invalid_cnpj_length
+    kind == "CNPJ" and repeated_digit_sequence(number, 14) -> repeated_cnpj_digits
+    kind == "CNPJ" and not validate_cnpj_checksum(number) -> invalid_cnpj_checksum
+
+    kind == "CNH" and not matches(number, "^[0-9]{11}$") -> invalid_document_number_shape
+    kind == "VOTER_REGISTRATION" and not matches(number, "^[0-9]{12}$") -> invalid_document_number_shape
+    kind == "RG" and not matches(number, "^[A-Z0-9]{5,14}$") -> invalid_document_number_shape
+    kind == "PASSPORT" and not matches(number, "^[A-Z0-9]{5,12}$") -> invalid_document_number_shape
+    kind == "RESIDENCE_PERMIT" and not matches(number, "^[A-Z0-9]{5,32}$") -> invalid_document_number_shape
+    kind == "GOVERNMENT_EMPLOYEE_ID" and not matches(number, "^[A-Z0-9]{3,32}$") -> invalid_document_number_shape
+  }
+
+  warnings {
+    kind in ["RG", "CNH", "PASSPORT", "VOTER_REGISTRATION", "BIRTH_CERTIFICATE", "MARRIAGE_CERTIFICATE", "DEATH_CERTIFICATE", "RESIDENCE_PERMIT", "GOVERNMENT_EMPLOYEE_ID", "OTHER_GOVERNMENT_DOCUMENT"] -> issuer_online_verification_required
+  }
+
+  evidence {
+    kind: "NormalizedDocumentNumberEvidence"
+    proves: [document_number_has_local_semantic_validity]
+    does_not_prove: [document_exists_at_issuer, document_is_authentic, holder_owns_document]
+  }
+}
+
+behavior ValidateOptionalGovernmentDocumentSeries {
+  canonical_signature: "government.document.series.optional.validate.v1"
+  input: GovernmentDocumentSeries
+  output: OptionalGovernmentDocumentSeriesEvidence | Refutation[]
+
+  refute_when {
+    input != null and not matches(input, "^[A-Z0-9]+$") -> contains_invalid_character
+    input != null and length(input) > 32 -> document_series_too_long
+  }
+}
+
+behavior ValidateOptionalGovernmentDocumentCheckDigit {
+  canonical_signature: "government.document.check_digit.optional.validate.v1"
+  input: GovernmentDocumentCheckDigit
+  output: OptionalGovernmentDocumentCheckDigitEvidence | Refutation[]
+
+  refute_when {
+    input != null and not matches(input, "^[0-9]+$") -> contains_non_digit
+    input != null and length(input) > 4 -> invalid_check_digit_length
+  }
+}
+
+behavior ValidateOptionalIssueDate {
+  canonical_signature: "government.document.issue_date.optional.validate.v1"
+  input: GovernmentDocumentIssueDate
+  output: OptionalIssueDateEvidence | Refutation[]
+
+  refute_when {
+    input != null and not is_valid_iso_date(input) -> invalid_date_format
+    input != null and input > today() -> issue_date_in_future
+  }
+}
+
+behavior ValidateOptionalExpirationDate {
+  canonical_signature: "government.document.expiration_date.optional.validate.v1"
+  input: { issue_date: Optional<LocalDate>, expiration_date: Optional<LocalDate>, require_not_expired: Boolean }
+  output: OptionalExpirationDateEvidence | Refutation[]
+
+  refute_when {
+    expiration_date != null and not is_valid_iso_date(expiration_date) -> invalid_date_format
+    issue_date != null and expiration_date != null and expiration_date < issue_date -> expiration_before_issue_date
+    require_not_expired == true and expiration_date != null and expiration_date < today() -> document_expired_when_freshness_required
+  }
+}
+
+behavior ValidateGovernmentDocumentHolderLegalName {
+  canonical_signature: "government.document.holder.legal_name.validate.v1"
+  input: GovernmentDocumentHolderLegalName
+  output: HolderLegalNameEvidence | Refutation[]
+
+  refute_when {
+    input == null -> null_value
+    trim(input) == "" -> empty_value
+    length(input) < 2 -> holder_name_too_short
+    length(input) > 160 -> holder_name_too_long
+    not matches(input, "^[\\p{L} .'-]+$") -> holder_name_contains_invalid_character
+  }
+}
+
+behavior ValidateOptionalHolderBirthDate {
+  canonical_signature: "government.document.holder.birth_date.optional.validate.v1"
+  input: GovernmentDocumentHolderBirthDate
+  output: OptionalHolderBirthDateEvidence | Refutation[]
+
+  refute_when {
+    input != null and not is_valid_iso_date(input) -> invalid_date_format
+    input != null and input > today() -> birth_date_in_future
+  }
+}
+
+behavior ValidateOptionalHolderCPF {
+  canonical_signature: "government.document.holder.cpf.optional.validate.v1"
+  input: GovernmentDocumentHolderCPF
+  output: OptionalHolderCPFEvidence | Refutation[]
+
+  refute_when {
+    input != null and length(input) != 11 -> invalid_cpf_length
+    input != null and repeated_digit_sequence(input, 11) -> repeated_cpf_digits
+    input != null and not validate_cpf_checksum(input) -> invalid_cpf_checksum
+  }
+}
+
+behavior ValidateOptionalMRZ {
+  canonical_signature: "government.document.mrz.optional.validate.v1"
+  input: GovernmentDocumentMRZ
+  output: OptionalMRZEvidence | Refutation[]
+
+  refute_when {
+    input != null and not matches(input, "^[A-Z0-9<]+$") -> contains_invalid_character
+    input != null and length(input) not_in [30, 36, 44, 88, 90] -> invalid_mrz_length
+  }
+
+  warnings {
+    input != null -> issuer_online_verification_required
+  }
+}
+
+behavior ValidateOptionalDigitalSignatureHash {
+  canonical_signature: "government.document.digital_signature_hash.optional.validate.v1"
+  input: GovernmentDocumentDigitalSignatureHash
+  output: OptionalDigitalSignatureHashEvidence | Refutation[]
+
+  refute_when {
+    input != null and not matches(input, "^[A-F0-9]{32,128}$") -> invalid_hash_shape
+  }
+
+  evidence {
+    proves: [signature_hash_has_valid_shape]
+    does_not_prove: [signature_matches_issuer_public_key]
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Composite validation function
+// -----------------------------------------------------------------------------
+
+function ValidateGovernmentIssuedDocument(input: RawDocumentInput): GovernmentIssuedDocumentEvidence | Refutation[] {
+  canonical_signature: "government.issued_document.validate.v1"
+  intent: "validate the local semantic shape of a government-issued document"
+
+  preconditions {
+    input != null
+    input.kind != null
+    input.number_raw != null
+    input.issuing_country_code != null
+    input.issuing_authority_name != null
+    input.holder_legal_name != null
+  }
+
+  steps {
+    kind := parse_enum(GovernmentDocumentKind, input.kind)
+
+    issuing_country_code := NormalizeUppercaseTrim(input.issuing_country_code)
+    issuing_authority_name := NormalizeAuthorityName(input.issuing_authority_name)
+    number_normalized := NormalizeDocumentNumberByKind({ kind, value: input.number_raw })
+    series := NormalizeOptionalUppercaseAlnum(input.series)
+    check_digit := NormalizeOptionalDigitsOnly(input.check_digit)
+    issue_date := NormalizeOptionalISODate(input.issue_date)
+    expiration_date := NormalizeOptionalISODate(input.expiration_date)
+    holder_legal_name := NormalizeHumanLegalName(input.holder_legal_name)
+    holder_birth_date := NormalizeOptionalISODate(input.holder_birth_date)
+    holder_cpf := NormalizeOptionalDigitsOnly(input.holder_cpf)
+    mrz := NormalizeMRZ(input.machine_readable_zone)
+    digital_signature_hash := NormalizeOptionalUppercaseAlnum(input.digital_signature_hash)
+
+    collect_refutations([
+      ValidateIssuingCountryCode(issuing_country_code),
+      ValidateIssuingAuthorityName(issuing_authority_name),
+      ValidateGovernmentDocumentNumberRaw(input.number_raw),
+      ValidateGovernmentDocumentNumberNormalized({ kind, number: number_normalized }),
+      ValidateOptionalGovernmentDocumentSeries(series),
+      ValidateOptionalGovernmentDocumentCheckDigit(check_digit),
+      ValidateOptionalIssueDate(issue_date),
+      ValidateOptionalExpirationDate({ issue_date, expiration_date, require_not_expired: input.require_not_expired == true }),
+      ValidateGovernmentDocumentHolderLegalName(holder_legal_name),
+      ValidateOptionalHolderBirthDate(holder_birth_date),
+      ValidateOptionalHolderCPF(holder_cpf),
+      ValidateOptionalMRZ(mrz),
+      ValidateOptionalDigitalSignatureHash(digital_signature_hash)
+    ])
+
+    when has_errors(refutations) return refutations
+
+    document := GovernmentIssuedDocument {
+      kind,
+      issuing_country_code,
+      issuing_authority_name,
+      number_raw: input.number_raw,
+      number_normalized,
+      series,
+      check_digit,
+      issue_date,
+      expiration_date,
+      holder_legal_name,
+      holder_birth_date,
+      holder_cpf,
+      machine_readable_zone: mrz,
+      digital_signature_hash,
+      validation_mode: infer_validation_mode(kind)
+    }
+
+    return GovernmentIssuedDocumentEvidence {
+      document_fingerprint: sha256(kind + ":" + issuing_country_code + ":" + issuing_authority_name + ":" + number_normalized),
+      canonical_label: "government.issued_document.evidence",
+      proves: [
+        "document_has_supported_kind",
+        "document_number_is_locally_valid_for_kind",
+        "holder_name_is_semantically_valid",
+        "issuer_metadata_is_structurally_valid",
+        "dates_are_temporally_consistent_when_present"
+      ],
+      does_not_prove: [
+        "document_exists_at_government_issuer",
+        "document_is_authentic",
+        "document_was_not_revoked",
+        "holder_is_current_legal_owner",
+        "photo_or_biometry_matches_holder"
+      ],
+      warnings: collect_warnings(refutations)
+    }
+  }
+
+  postconditions {
+    success implies document_fingerprint != null
+    success implies number_raw_was_not_logged
+    success implies number_normalized_was_derived_from_raw_number
+    failure implies all_failures_are_structured_refutations
+  }
+
+  emits {
+    on_success: "GovernmentIssuedDocument.validated"
+    on_failure: "GovernmentIssuedDocument.refuted"
+    on_warning: "GovernmentIssuedDocument.requires_issuer_verification"
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Checksum helpers expressed as semantic algorithms
+// These helpers should be projected to Haskell/Prolog/Zig/TypeScript standard-lib targets.
+// -----------------------------------------------------------------------------
+
+algorithm validate_cpf_checksum(cpf: DigitsOnly): Boolean {
+  requires {
+    length(cpf) == 11
+    not repeated_digit_sequence(cpf, 11)
+  }
+
+  let d := digits(cpf)
+
+  let sum1 := d[0] * 10 + d[1] * 9 + d[2] * 8 + d[3] * 7 + d[4] * 6 + d[5] * 5 + d[6] * 4 + d[7] * 3 + d[8] * 2
+  let r1 := (sum1 * 10) mod 11
+  let check1 := when r1 == 10 then 0 else r1
+
+  let sum2 := d[0] * 11 + d[1] * 10 + d[2] * 9 + d[3] * 8 + d[4] * 7 + d[5] * 6 + d[6] * 5 + d[7] * 4 + d[8] * 3 + d[9] * 2
+  let r2 := (sum2 * 10) mod 11
+  let check2 := when r2 == 10 then 0 else r2
+
+  return d[9] == check1 and d[10] == check2
+}
+
+algorithm validate_cnpj_checksum(cnpj: DigitsOnly): Boolean {
+  requires {
+    length(cnpj) == 14
+    not repeated_digit_sequence(cnpj, 14)
+  }
+
+  let d := digits(cnpj)
+
+  let w1 := [5,4,3,2,9,8,7,6,5,4,3,2]
+  let sum1 := weighted_sum(d[0..11], w1)
+  let r1 := sum1 mod 11
+  let check1 := when r1 < 2 then 0 else 11 - r1
+
+  let w2 := [6,5,4,3,2,9,8,7,6,5,4,3,2]
+  let sum2 := weighted_sum(d[0..12], w2)
+  let r2 := sum2 mod 11
+  let check2 := when r2 < 2 then 0 else 11 - r2
+
+  return d[12] == check1 and d[13] == check2
+}
+
+algorithm repeated_digit_sequence(value: DigitsOnly, expected_length: Number): Boolean {
+  requires {
+    length(value) == expected_length
+  }
+
+  return all_chars_equal(value)
+}
+
+// -----------------------------------------------------------------------------
+// Test oracle seeds
+// -----------------------------------------------------------------------------
+
+test_oracles GovernmentIssuedDocumentValidationOracles {
+  positive {
+    cpf_valid_shape: {
+      kind: "CPF"
+      issuing_country_code: "BR"
+      issuing_authority_name: "RECEITA FEDERAL"
+      number_raw: "529.982.247-25"
+      holder_legal_name: "Maria da Silva"
+      require_not_expired: false
+    }
+
+    cnpj_valid_shape: {
+      kind: "CNPJ"
+      issuing_country_code: "BR"
+      issuing_authority_name: "RECEITA FEDERAL"
+      number_raw: "04.252.011/0001-10"
+      holder_legal_name: "Empresa Exemplo LTDA"
+      require_not_expired: false
+    }
+
+    passport_valid_shape: {
+      kind: "PASSPORT"
+      issuing_country_code: "BR"
+      issuing_authority_name: "POLICIA FEDERAL"
+      number_raw: "AB123456"
+      holder_legal_name: "Joao Pereira"
+      require_not_expired: false
+    }
+  }
+
+  negative {
+    cpf_repeated_digits: {
+      kind: "CPF"
+      issuing_country_code: "BR"
+      issuing_authority_name: "RECEITA FEDERAL"
+      number_raw: "111.111.111-11"
+      holder_legal_name: "Maria da Silva"
+      expect_refutation: repeated_cpf_digits
+    }
+
+    cpf_invalid_checksum: {
+      kind: "CPF"
+      issuing_country_code: "BR"
+      issuing_authority_name: "RECEITA FEDERAL"
+      number_raw: "529.982.247-24"
+      holder_legal_name: "Maria da Silva"
+      expect_refutation: invalid_cpf_checksum
+    }
+
+    cnpj_invalid_checksum: {
+      kind: "CNPJ"
+      issuing_country_code: "BR"
+      issuing_authority_name: "RECEITA FEDERAL"
+      number_raw: "04.252.011/0001-11"
+      holder_legal_name: "Empresa Exemplo LTDA"
+      expect_refutation: invalid_cnpj_checksum
+    }
+
+    invalid_country_code: {
+      kind: "PASSPORT"
+      issuing_country_code: "BRA"
+      issuing_authority_name: "POLICIA FEDERAL"
+      number_raw: "AB123456"
+      holder_legal_name: "Joao Pereira"
+      expect_refutation: invalid_country_code
+    }
+
+    future_issue_date: {
+      kind: "RG"
+      issuing_country_code: "BR"
+      issuing_authority_name: "SSP"
+      number_raw: "123456789"
+      issue_date: "2999-01-01"
+      holder_legal_name: "Ana Souza"
+      expect_refutation: issue_date_in_future
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Integration contract
+// -----------------------------------------------------------------------------
+
+contract GovernmentIssuedDocumentValidationContract {
+  requires {
+    NormalizeDocumentNumberByKind
+    ValidateGovernmentDocumentNumberNormalized
+    ValidateGovernmentDocumentHolderLegalName
+  }
+
+  provides {
+    GovernmentIssuedDocumentEvidence
+    GovernmentIssuedDocument.validated
+    GovernmentIssuedDocument.refuted
+    GovernmentIssuedDocument.requires_issuer_verification
+  }
+
+  invariants {
+    no_raw_document_value_in_logs
+    no_raw_holder_name_in_logs
+    every_failure_is_refutation
+    local_validation_must_not_claim_issuer_authenticity
+  }
+
+  compatible_with {
+    Entity.User.identity_documents
+    Entity.Customer.identity_documents
+    Entity.Patient.identity_documents
+    Entity.Company.legal_documents
+  }
+}
